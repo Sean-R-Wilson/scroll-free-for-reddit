@@ -266,7 +266,7 @@ const addWatchedPrompt = (p) =>
     if (!(await Promise.race([ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 15000))]))) return false;
     const prompt = document.createElement('configured-xpromo-modal');
     prompt.setAttribute('data-experience-suppression-sensor', 'xpromo_keep_using');
-    prompt.setAttribute('data-faceplate-tracking-context', JSON.stringify({ source: 'xpromo', experience: { name: 'keep_using_full_screen' }, action_info: { type: 'blocking' } }));
+    prompt.setAttribute('data-faceplate-tracking-context', JSON.stringify({ source: 'xpromo', experience: { name: 'keep_using_full_screen' }, action_info: { type: 'blocking' }, post: { nsfw: false } })); // posts' tracking data says nsfw: false
     prompt.innerHTML =
       '<rpl-bottom-sheet blocking dialog-id="scroll-free-test-prompt" class="configured-xpromo configured-xpromo-full-screen"><template>' +
       '<rpl-modal-card><span slot="title">Get the app to keep using Reddit</span><button slot="primaryButton">Get the Reddit App</button></rpl-modal-card>' +
@@ -300,7 +300,7 @@ if (await open('https://www.reddit.com/r/AskReddit/', phone)) {
     const left = await phone.evaluate(() => !!document.querySelector('rpl-bottom-sheet[dialog-id="scroll-free-test-prompt"]')?.open).catch(() => false);
     const textShown = await phone.getByText(/keep using Reddit/i).first().isVisible().catch(() => false);
     await phone.screenshot({ path: `${shotDir}/${tag}-phone-watched-prompt.png` });
-    check('phone, watched full-screen prompt: closed', opened && !left && !textShown, `still open=${left}, text visible=${textShown}`);
+    check('phone, watched full-screen prompt: closed', opened && !left && !textShown, `opened=${opened}, still open=${left}, text visible=${textShown}`);
     check('phone, watched full-screen prompt: page not sent to /get-app', !new URL(phone.url()).pathname.startsWith('/get-app'), phone.url());
     check('phone, watched full-screen prompt: scrolling not frozen', !s.scrollOff, `lock class=${s.lock}, scrolling switched off=${s.scrollOff}`);
   }

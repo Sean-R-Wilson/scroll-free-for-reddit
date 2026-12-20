@@ -75,7 +75,7 @@
   // before they open, as before.
   //
   // Reddit uses the same element for its other app prompts, including ones on
-  // adult-content pages, whose prompt type (or mark) says "nsfw". Only the login
+  // adult-content pages, whose prompt name, type or mark says "nsfw". Only the login
   // prompt ("max_login") and prompts that block the page are closed;
   // adult-content prompts, and prompts that carry no label at all, are left as
   // Reddit made them.
@@ -88,8 +88,9 @@
       tracking = JSON.parse(prompt.getAttribute('data-faceplate-tracking-context'));
     } catch {}
     if (!tracking && !prompt.hasAttribute(SENSOR)) return false; // no label: can't tell what it is
-    // Only the prompt type and the mark: tracking data elsewhere can say "nsfw": false.
-    if (/nsfw/i.test(`${tracking?.action_info?.type} ${prompt.getAttribute(SENSOR)}`)) return false;
+    // Only the prompt's name, type and mark: tracking data elsewhere can say "nsfw": false.
+    const labels = `${tracking?.experience?.name} ${tracking?.action_info?.type} ${tracking?.noun} ${prompt.getAttribute(SENSOR)}`;
+    if (/nsfw/i.test(labels)) return false;
     return (
       String(tracking?.experience?.name).startsWith('max_login') ||
       !!prompt.querySelector('rpl-dialog[blocking], rpl-bottom-sheet[blocking]')
