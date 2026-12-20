@@ -58,33 +58,56 @@
   };
 
   // ---------------------------------------------------------------------------
-  // 3. Remove the "Get the app" sheet on Reddit's phone site.
+  // 3. Close the "Get the app" prompts on Reddit's phone site.
   //
   // Phones get a different layout (for example the Orion browser on iPhone),
-  // where logged-out visitors see a "Get the best of Reddit in the app" sheet
-  // that fades out the page and freezes scrolling. Reddit adds it as a
-  // "configured-xpromo-modal" element whose tracking data names its "max_login"
-  // prompt. Removing that element closes the sheet and lets the page scroll
-  // again, even if the sheet has already opened.
+  // where logged-out visitors see app prompts that fade out the page and freeze
+  // scrolling: a "Get the best of Reddit in the app" sheet, and a full-screen
+  // "Get the app to keep using Reddit" page with no close button. Reddit adds
+  // each as a "configured-xpromo-modal" element.
   //
-  // Reddit uses the same element for its other app prompts, and the tracking
-  // data's prompt type says whether the page is adult content ("sfw" or
-  // "nsfw"). Only the login prompt on ordinary pages is removed; adult-content
-  // prompts, and anything this doesn't recognise, are left as Reddit made them.
+  // Some of these carry a "data-experience-suppression-sensor" mark. Reddit
+  // watches those while they are open: if one is taken off the page or hidden
+  // then, or is missing when Reddit expects it, Reddit sends the visitor to its
+  // "Get the Reddit App" page instead. So those are left to open and then closed
+  // the way Reddit's own code closes them, by sending the prompt Reddit's
+  // "dismiss-configured-xpromo" signal. Prompts without the mark are removed
+  // before they open, as before.
+  //
+  // Reddit uses the same element for its other app prompts, including ones on
+  // adult-content pages, whose prompt name, type, noun or mark says "nsfw". Only the login
+  // prompt ("max_login") and prompts that block the page are closed;
+  // adult-content prompts, and prompts that carry no label at all, are left as
+  // Reddit made them.
   // ---------------------------------------------------------------------------
+  const SENSOR = 'data-experience-suppression-sensor';
   const appPrompts = document.getElementsByTagName('configured-xpromo-modal'); // live list, cheap to check
-  const isLoginPrompt = (prompt) => {
+  const shouldClose = (prompt) => {
+    let tracking;
     try {
-      const tracking = JSON.parse(prompt.getAttribute('data-faceplate-tracking-context'));
-      return tracking.experience.name.startsWith('max_login') && !tracking.action_info.type.includes('nsfw');
-    } catch {
-      return false;
-    }
+      tracking = JSON.parse(prompt.getAttribute('data-faceplate-tracking-context'));
+    } catch {}
+    if (!tracking && !prompt.hasAttribute(SENSOR)) return false; // no label: can't tell what it is
+    // Only the prompt's name, type, noun and mark: tracking data elsewhere can say "nsfw": false.
+    const labels = `${tracking?.experience?.name} ${tracking?.action_info?.type} ${tracking?.noun} ${prompt.getAttribute(SENSOR)}`;
+    if (/nsfw/i.test(labels)) return false;
+    return (
+      String(tracking?.experience?.name).startsWith('max_login') ||
+      !!prompt.querySelector('rpl-dialog[blocking], rpl-bottom-sheet[blocking]')
+    );
   };
   const removeAppPrompt = () => {
     if (!appPrompts.length) return;
-    for (const prompt of [...appPrompts]) if (isLoginPrompt(prompt)) prompt.remove();
+    for (const prompt of [...appPrompts]) if (!prompt.hasAttribute(SENSOR) && shouldClose(prompt)) prompt.remove();
   };
+  const dismissAppPrompt = (event) => {
+    const prompt = event.target.closest?.('configured-xpromo-modal');
+    if (prompt && shouldClose(prompt)) prompt.dispatchEvent(new CustomEvent('dismiss-configured-xpromo'));
+  };
+  // These are the two dialog kinds Reddit's prompt can close with that signal.
+  for (const kind of ['rpl-dialog', 'rpl-bottom-sheet']) {
+    document.addEventListener(`${kind}:show`, dismissAppPrompt, true);
+  }
 
   // ---------------------------------------------------------------------------
   // 4. Keep feeds loading.
