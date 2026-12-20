@@ -257,7 +257,7 @@ if (await open('https://www.reddit.com/r/AskReddit/', phone)) {
 
 // Reddit's newer phone prompt, a full-screen "Get the app to keep using Reddit" sheet, goes only
 // to some visitors after some browsing, never so far to these test browsers. It carries a mark
-// that makes Reddit watch it: if the sheet is removed or hidden as it opens, Reddit sends the
+// that makes Reddit watch it: if the sheet is removed or hidden while it is open, Reddit sends the
 // visitor to its /get-app page. So this puts a copy of that sheet, built from Reddit's own
 // components, on a real phone page and opens it the way Reddit does.
 const addWatchedPrompt = (p) =>
@@ -271,13 +271,19 @@ const addWatchedPrompt = (p) =>
       '<rpl-bottom-sheet blocking dialog-id="scroll-free-test-prompt" class="configured-xpromo configured-xpromo-full-screen"><template>' +
       '<rpl-modal-card><span slot="title">Get the app to keep using Reddit</span><button slot="primaryButton">Get the Reddit App</button></rpl-modal-card>' +
       '</template></rpl-bottom-sheet>';
-    document.querySelector('shreddit-app').appendChild(prompt);
+    const app = document.querySelector('shreddit-app');
+    if (!app) return false;
+    app.appendChild(prompt);
     return true;
   });
 const openWatchedPrompt = (p, { removeAsItOpens = false } = {}) =>
   p.evaluate((removeAsItOpens) => {
-    const prompt = document.querySelector('configured-xpromo-modal[data-experience-suppression-sensor]');
-    if (removeAsItOpens) prompt.addEventListener('rpl-bottom-sheet:show', () => prompt.remove());
+    const prompt = document.querySelector('rpl-bottom-sheet[dialog-id="scroll-free-test-prompt"]').parentElement;
+    window.scrollFreeTestPromptOpened = false;
+    prompt.addEventListener('rpl-bottom-sheet:show', () => {
+      window.scrollFreeTestPromptOpened = true;
+      if (removeAsItOpens) prompt.remove();
+    });
     prompt.showModal();
   }, removeAsItOpens);
 
@@ -289,10 +295,12 @@ if (await open('https://www.reddit.com/r/AskReddit/', phone)) {
     await openWatchedPrompt(phone);
     await phone.waitForTimeout(5000); // Reddit re-checks the sheet within a second of it opening
     const s = await phoneSnapshot();
+    const opened = await phone.evaluate(() => window.scrollFreeTestPromptOpened).catch(() => false);
+    check('phone, watched full-screen prompt: opened', opened);
     const left = await phone.evaluate(() => !!document.querySelector('rpl-bottom-sheet[dialog-id="scroll-free-test-prompt"]')?.open).catch(() => false);
     const textShown = await phone.getByText(/keep using Reddit/i).first().isVisible().catch(() => false);
     await phone.screenshot({ path: `${shotDir}/${tag}-phone-watched-prompt.png` });
-    check('phone, watched full-screen prompt: closed', !left && !textShown, `still open=${left}, text visible=${textShown}`);
+    check('phone, watched full-screen prompt: closed', opened && !left && !textShown, `still open=${left}, text visible=${textShown}`);
     check('phone, watched full-screen prompt: page not sent to /get-app', !new URL(phone.url()).pathname.startsWith('/get-app'), phone.url());
     check('phone, watched full-screen prompt: scrolling not frozen', !s.scrollOff, `lock class=${s.lock}, scrolling switched off=${s.scrollOff}`);
   }

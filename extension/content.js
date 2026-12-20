@@ -67,31 +67,32 @@
   // each as a "configured-xpromo-modal" element.
   //
   // Some of these carry a "data-experience-suppression-sensor" mark. Reddit
-  // watches those: if one is taken off the page, hidden, or never opens when it
-  // should, Reddit sends the visitor to its "Get the Reddit App" page instead.
-  // So those are left to open and then closed the way Reddit's own code closes
-  // them, by sending the prompt Reddit's "dismiss-configured-xpromo" signal.
-  // Prompts without the mark are removed before they open, as before.
+  // watches those while they are open: if one is taken off the page or hidden
+  // then, or is missing when Reddit expects it, Reddit sends the visitor to its
+  // "Get the Reddit App" page instead. So those are left to open and then closed
+  // the way Reddit's own code closes them, by sending the prompt Reddit's
+  // "dismiss-configured-xpromo" signal. Prompts without the mark are removed
+  // before they open, as before.
   //
   // Reddit uses the same element for its other app prompts, including ones on
-  // adult-content pages, whose tracking data says "nsfw". Only the login prompt
-  // ("max_login") and prompts that block the page are closed; adult-content
-  // prompts, and prompts that carry no label at all, are left as Reddit made them.
+  // adult-content pages, whose prompt type (or mark) says "nsfw". Only the login
+  // prompt ("max_login") and prompts that block the page are closed;
+  // adult-content prompts, and prompts that carry no label at all, are left as
+  // Reddit made them.
   // ---------------------------------------------------------------------------
   const SENSOR = 'data-experience-suppression-sensor';
   const appPrompts = document.getElementsByTagName('configured-xpromo-modal'); // live list, cheap to check
   const shouldClose = (prompt) => {
-    const tracking = prompt.getAttribute('data-faceplate-tracking-context') || '';
-    const sensor = prompt.getAttribute(SENSOR) || '';
-    if (!tracking && !sensor) return false; // no label: can't tell what it is
-    if (/nsfw/i.test(tracking + sensor)) return false;
-    let name;
+    let tracking;
     try {
-      name = JSON.parse(tracking).experience.name;
+      tracking = JSON.parse(prompt.getAttribute('data-faceplate-tracking-context'));
     } catch {}
+    if (!tracking && !prompt.hasAttribute(SENSOR)) return false; // no label: can't tell what it is
+    // Only the prompt type and the mark: tracking data elsewhere can say "nsfw": false.
+    if (/nsfw/i.test(`${tracking?.action_info?.type} ${prompt.getAttribute(SENSOR)}`)) return false;
     return (
-      String(name).startsWith('max_login') ||
-      !!prompt.querySelector('rpl-dialog[blocking], rpl-bottom-sheet[blocking], rpl-dialog-sheet[blocking]')
+      String(tracking?.experience?.name).startsWith('max_login') ||
+      !!prompt.querySelector('rpl-dialog[blocking], rpl-bottom-sheet[blocking]')
     );
   };
   const removeAppPrompt = () => {
@@ -102,7 +103,8 @@
     const prompt = event.target.closest?.('configured-xpromo-modal');
     if (prompt && shouldClose(prompt)) prompt.dispatchEvent(new CustomEvent('dismiss-configured-xpromo'));
   };
-  for (const kind of ['rpl-dialog', 'rpl-bottom-sheet', 'rpl-dialog-sheet']) {
+  // These are the two dialog kinds Reddit's prompt can close with that signal.
+  for (const kind of ['rpl-dialog', 'rpl-bottom-sheet']) {
     document.addEventListener(`${kind}:show`, dismissAppPrompt, true);
   }
 
